@@ -1,0 +1,229 @@
+<!DOCTYPE html>
+<html lang="ja">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>もの探しアプリ</title>
+    <style>
+      :root {
+        --bg: #f4efe6;
+        --panel: #fffaf2;
+        --line: #d8c7ad;
+        --text: #2d2419;
+        --accent: #0b7a75;
+        --accent-strong: #095a56;
+        --error: #b63a2f;
+      }
+
+      * { box-sizing: border-box; }
+      body {
+        margin: 0;
+        font-family: "Segoe UI", "Hiragino Sans", sans-serif;
+        color: var(--text);
+        background:
+          radial-gradient(circle at top left, rgba(11, 122, 117, 0.08), transparent 30%),
+          linear-gradient(180deg, #f6f1e7 0%, var(--bg) 100%);
+      }
+
+      .page {
+        max-width: 1120px;
+        margin: 0 auto;
+        padding: 24px;
+      }
+
+      .panel {
+        background: var(--panel);
+        border: 1px solid var(--line);
+        border-radius: 16px;
+        padding: 20px;
+        box-shadow: 0 14px 40px rgba(70, 52, 24, 0.08);
+      }
+
+      h1 { margin-top: 0; font-size: 32px; }
+      p { line-height: 1.6; }
+
+      form {
+        display: grid;
+        gap: 12px;
+        grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+        align-items: end;
+      }
+
+      label {
+        display: grid;
+        gap: 6px;
+        font-weight: 600;
+      }
+
+      input, select, button {
+        width: 100%;
+        padding: 12px;
+        border-radius: 10px;
+        border: 1px solid var(--line);
+        font-size: 15px;
+      }
+
+      button {
+        background: var(--accent);
+        color: white;
+        border: none;
+        font-weight: 700;
+        cursor: pointer;
+      }
+
+      button:hover { background: var(--accent-strong); }
+      button:disabled { opacity: 0.6; cursor: wait; }
+
+      .status {
+        margin-top: 14px;
+        min-height: 24px;
+        font-weight: 600;
+      }
+
+      .status.error { color: var(--error); }
+
+      .results {
+        margin-top: 20px;
+        display: grid;
+        gap: 20px;
+        grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+      }
+
+      .image-box img {
+        width: 100%;
+        border-radius: 14px;
+        border: 1px solid var(--line);
+        background: #f8f5ef;
+      }
+
+      .image-box img.zoomable {
+        cursor: zoom-in;
+      }
+
+      .candidate-list {
+        margin: 0;
+        padding-left: 20px;
+      }
+
+      .meta {
+        margin-top: 8px;
+        color: #5f5546;
+        font-size: 14px;
+      }
+
+      .zoom-hint {
+        margin-top: 8px;
+        color: #5f5546;
+        font-size: 13px;
+      }
+
+      .modal[hidden] {
+        display: none;
+      }
+
+      .modal {
+        position: fixed;
+        inset: 0;
+        background: rgba(20, 18, 16, 0.82);
+        display: grid;
+        place-items: center;
+        padding: 24px;
+        z-index: 1000;
+      }
+
+      .modal-content {
+        position: relative;
+        width: min(96vw, 1200px);
+        max-height: 92vh;
+        background: #111;
+        border-radius: 18px;
+        padding: 18px;
+        border: 1px solid rgba(255, 255, 255, 0.14);
+        box-shadow: 0 20px 70px rgba(0, 0, 0, 0.45);
+      }
+
+      .modal-close {
+        position: absolute;
+        top: 10px;
+        right: 10px;
+        width: 42px;
+        height: 42px;
+        border-radius: 999px;
+        border: none;
+        background: rgba(255, 255, 255, 0.14);
+        color: white;
+        font-size: 22px;
+        line-height: 1;
+        cursor: pointer;
+      }
+
+      .modal-image {
+        width: 100%;
+        max-height: calc(92vh - 60px);
+        object-fit: contain;
+        border-radius: 12px;
+        display: block;
+        background: #222;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="page">
+      <div class="panel">
+        <h1>もの探しアプリ</h1>
+        <p>画像をアップロードして検索語を入力すると、GroundingDINO ベースで候補 bbox を表示します。</p>
+
+        <form id="detect-form">
+          <label>
+            画像
+            <input id="image-input" type="file" accept="image/png,image/jpeg,image/webp" required />
+          </label>
+
+          <label>
+            検索語
+            <input id="query-input" type="text" placeholder="dice / 赤いボール / toy car" required />
+          </label>
+
+          <label>
+            タイル分割
+            <select id="tile-grid-input">
+              <option value="1">1x1</option>
+              <option value="2" selected>2x2</option>
+              <option value="3">3x3</option>
+            </select>
+          </label>
+
+          <button id="submit-button" type="submit">探す</button>
+        </form>
+
+        <div id="status" class="status"></div>
+
+        <div class="results">
+          <div class="image-box">
+            <h2>元画像</h2>
+            <img id="original-image" alt="元画像" />
+          </div>
+
+          <div class="image-box">
+            <h2>検出結果</h2>
+            <img id="result-image" class="zoomable" alt="検出結果" />
+            <div id="meta" class="meta"></div>
+            <div class="zoom-hint">検出結果画像をクリックすると拡大表示できます。</div>
+          </div>
+        </div>
+
+        <h2>候補一覧</h2>
+        <ol id="candidate-list" class="candidate-list"></ol>
+      </div>
+    </div>
+
+    <div id="result-modal" class="modal" hidden>
+      <div class="modal-content">
+        <button id="modal-close" class="modal-close" type="button" aria-label="閉じる">×</button>
+        <img id="modal-image" class="modal-image" alt="拡大した検出結果" />
+      </div>
+    </div>
+
+    <script src="/static/app.js"></script>
+  </body>
+  </html>
