@@ -8,6 +8,7 @@ const originalImageEl = document.getElementById("original-image");
 const resultImageEl = document.getElementById("result-image");
 const candidateListEl = document.getElementById("candidate-list");
 const metaEl = document.getElementById("meta");
+const samNoteEl = document.getElementById("sam-note");
 const resultModalEl = document.getElementById("result-modal");
 const modalImageEl = document.getElementById("modal-image");
 const modalCloseEl = document.getElementById("modal-close");
@@ -15,6 +16,18 @@ const modalCloseEl = document.getElementById("modal-close");
 function setStatus(message, isError = false) {
   statusEl.textContent = message;
   statusEl.classList.toggle("error", isError);
+}
+
+function setSamNote(maskEnabled) {
+  samNoteEl.hidden = false;
+  samNoteEl.classList.toggle("inactive", !maskEnabled);
+  samNoteEl.textContent = maskEnabled
+    ? "✂️ SAM（Segment Anything）で物の輪郭まで検出しています。"
+    : "□ 今は四角い枠だけで検出しています（SAMは使っていません）。";
+}
+
+function cleanLabel(label) {
+  return label.replace(/^(a|an)\s+/i, "");
 }
 
 function closeModal() {
@@ -42,16 +55,15 @@ function renderCandidates(candidates) {
 
   if (!candidates.length) {
     const item = document.createElement("li");
-    item.textContent = "候補が見つかりませんでした。検索語、閾値、タイル分割を見直してください。";
+    item.textContent = "見つかりませんでした。ことばや分割数を変えて試してみてください。";
     candidateListEl.appendChild(item);
     return;
   }
 
-  candidates.forEach((candidate) => {
+  candidates.forEach((candidate, index) => {
     const item = document.createElement("li");
-    const { label, score, bbox, source_tile: sourceTile } = candidate;
-    item.textContent =
-      `候補${candidateListEl.childElementCount + 1}: ${label} | score=${score.toFixed(3)} | bbox=(${bbox.x1.toFixed(1)}, ${bbox.y1.toFixed(1)}, ${bbox.x2.toFixed(1)}, ${bbox.y2.toFixed(1)}) | tile=${sourceTile}`;
+    const percent = Math.round(candidate.score * 100);
+    item.textContent = `${index + 1}. ${cleanLabel(candidate.label)}（自信度 ${percent}%）`;
     candidateListEl.appendChild(item);
   });
 }
@@ -62,13 +74,13 @@ form.addEventListener("submit", async (event) => {
 
   const file = imageInput.files[0];
   if (!file) {
-    setStatus("画像ファイルを選択してください。", true);
+    setStatus("さがす画像を選んでください。", true);
     return;
   }
 
   originalImageEl.src = URL.createObjectURL(file);
   submitButton.disabled = true;
-  setStatus("推論を実行しています。初回はモデル読み込みのため時間がかかることがあります。");
+  setStatus("AIがさがしています…（はじめての検索は少し時間がかかります）");
 
   try {
     const formData = new FormData();
@@ -83,16 +95,21 @@ form.addEventListener("submit", async (event) => {
 
     const payload = await response.json();
     if (!response.ok) {
-      throw new Error(payload.detail || "検出に失敗しました。");
+      throw new Error(payload.detail || "うまくさがせませんでした。");
     }
 
     resultImageEl.src = `data:image/png;base64,${payload.result_image_base64}`;
-    metaEl.textContent =
-      `正規化クエリ: ${payload.query.normalized} | タイル分割: ${payload.tile_grid}x${payload.tile_grid} | 画像サイズ: ${payload.width}x${payload.height}`;
+    metaEl.textContent = `検索ワード: ${payload.query.normalized} ｜ 分割数: ${payload.tile_grid}×${payload.tile_grid}`;
+    setSamNote(payload.mask_enabled);
     renderCandidates(payload.candidates);
-    setStatus(`完了しました。${payload.candidates.length} 件の候補を表示しています。`);
+    setStatus(
+      payload.candidates.length
+        ? `見つかりました！${payload.candidates.length} 件表示しています。`
+        : "見つかりませんでした。"
+    );
   } catch (error) {
-    setStatus(error.message || "不明なエラーが発生しました。", true);
+    console.error(error);
+    setStatus(error.message || "うまくさがせませんでした。もう一度お試しください。", true);
   } finally {
     submitButton.disabled = false;
   }

@@ -117,6 +117,23 @@
         font-size: 13px;
       }
 
+      .sam-note {
+        margin-top: 14px;
+        padding: 10px 14px;
+        border-radius: 10px;
+        background: rgba(11, 122, 117, 0.1);
+        border: 1px solid rgba(11, 122, 117, 0.35);
+        color: var(--accent-strong);
+        font-weight: 600;
+        font-size: 14px;
+      }
+
+      .sam-note.inactive {
+        background: rgba(95, 85, 70, 0.08);
+        border-color: var(--line);
+        color: #5f5546;
+      }
+
       .modal[hidden] {
         display: none;
       }
@@ -171,48 +188,50 @@
     <div class="page">
       <div class="panel">
         <h1>もの探しアプリ</h1>
-        <p>画像をアップロードして検索語を入力すると、GroundingDINO ベースで候補 bbox を表示します。</p>
+        <p>画像をアップロードして探したいものの名前を入力すると、AIが画像の中からその物を探し出します。続けて SAM（Segment Anything）が輪郭までくっきり切り出します。</p>
 
         <form id="detect-form">
           <label>
-            画像
+            ① さがす画像を選ぶ
             <input id="image-input" type="file" accept="image/png,image/jpeg,image/webp" required />
           </label>
 
           <label>
-            検索語
-            <input id="query-input" type="text" placeholder="dice / 赤いボール / toy car" required />
+            ② さがしたいものを入力する
+            <input id="query-input" type="text" placeholder="赤いボール / さいころ / 車のおもちゃ" required />
           </label>
 
           <label>
-            タイル分割
+            ③ 探す細かさを選ぶ
             <select id="tile-grid-input">
-              <option value="1">1x1</option>
-              <option value="2" selected>2x2</option>
-              <option value="3">3x3</option>
+              <option value="1">1x1（はやい）</option>
+              <option value="2" selected>2x2（標準）</option>
+              <option value="3">3x3（くわしい）</option>
+              <option value="4">4x4（もっとくわしい・時間がかかる）</option>
             </select>
           </label>
 
-          <button id="submit-button" type="submit">探す</button>
+          <button id="submit-button" type="submit">さがす</button>
         </form>
 
         <div id="status" class="status"></div>
+        <div id="sam-note" class="sam-note" hidden></div>
 
         <div class="results">
           <div class="image-box">
-            <h2>元画像</h2>
-            <img id="original-image" alt="元画像" />
+            <h2>アップロードした画像</h2>
+            <img id="original-image" alt="アップロードした画像" />
           </div>
 
           <div class="image-box">
-            <h2>検出結果</h2>
-            <img id="result-image" class="zoomable" alt="検出結果" />
+            <h2>AIが見つけた場所</h2>
+            <img id="result-image" class="zoomable" alt="AIが見つけた場所" />
             <div id="meta" class="meta"></div>
-            <div class="zoom-hint">検出結果画像をクリックすると拡大表示できます。</div>
+            <div class="zoom-hint">画像をクリックすると大きく表示されます。</div>
           </div>
         </div>
 
-        <h2>候補一覧</h2>
+        <h2>見つかったもの</h2>
         <ol id="candidate-list" class="candidate-list"></ol>
       </div>
     </div>

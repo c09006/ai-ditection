@@ -14,9 +14,9 @@ GroundingDINO ベースの zero-shot 検出を FastAPI バックエンドで実�
 - フロントエンドは素の `HTML + JavaScript`
 - 物体検出は Hugging Face `transformers` 経由の `GroundingDINO`
 - クエリ正規化は辞書ベースで、今後拡張しやすい構成
-- 高密度画像向けに `1x1`, `2x2`, `3x3` のタイル推論に対応
+- 高密度画像向けに `1x1`, `2x2`, `3x3`, `4x4` のタイル推論に対応
 - 重複 bbox は IoU ベースで統合
-- 将来的に SAM を追加しやすいように責務を分離
+- `ENABLE_SAM=true` で GroundingDINO の bbox を SAM (Segment Anything) に渡し、マスク表示に切り替え可能
 
 ## ディレクトリ構成
 
@@ -27,6 +27,7 @@ backend/
   schemas.py
   services/
     detector.py
+    segmenter.py
     box_ops.py
     tiling.py
     visualization.py
@@ -55,6 +56,12 @@ Copy-Item .env.example .env
 
 `conda activate` が使えない場合は、先に Anaconda Prompt か Miniconda Prompt を開いてから実行してください。
 
+学内プロキシ環境などで Hugging Face からのモデルダウンロード時に `SSL: CERTIFICATE_VERIFY_FAILED` が出る場合は、次を実行して Windows の証明書ストアを使うようにすると解決することがあります。
+
+```powershell
+pip install pip-system-certs
+```
+
 ## 起動方法
 
 ```powershell
@@ -70,7 +77,7 @@ uvicorn backend.main:app --reload
 
 1. 画像をアップロードします。
 2. `dice`, `red ball`, `toy car`, `yellow cube` などの検索語を入力します。
-3. `1x1`, `2x2`, `3x3` のいずれかのタイル分割を選びます。
+3. `1x1`, `2x2`, `3x3`, `4x4` のいずれかのタイル分割を選びます。
 4. `Detect` ボタンを押します。
 5. 結果画像と候補一覧を確認します。
 
@@ -88,14 +95,15 @@ uvicorn backend.main:app --reload
 
 - `image`: アップロード画像
 - `query`: 検索語
-- `tile_grid`: `1`, `2`, `3`
+- `tile_grid`: `1`, `2`, `3`, `4`
 
 返却内容:
 
 - 正規化前後のクエリ情報
 - 画像サイズ
 - 上位候補の `bbox`, `label`, `score`
-- bbox 描画済みの結果画像（base64 PNG）
+- bbox（`ENABLE_SAM=true` 時はマスク）描画済みの結果画像（base64 PNG）
+- `mask_enabled`（この応答でマスク表示を使ったか）
 
 ## 検出ロジック
 
@@ -118,6 +126,9 @@ Grounding DINO の基本的な使い方は Hugging Face の公式ドキュメン
 - `MERGE_IOU_THRESHOLD`
 - `MAX_UPLOAD_MB`
 - `MODEL_DEVICE`
+- `ENABLE_SAM`（`true` で bbox 検出後に SAM を実行し、結果画像をマスク表示にする。デフォルトは `false`）
+- `SAM_MODEL_ID`（既定値 `facebook/sam-vit-base`）
+- `MASK_ALPHA`（マスクの塗りつぶし不透明度、0〜255。既定値 `110`）
 
 ## 確認ポイント
 
@@ -133,16 +144,16 @@ Grounding DINO の基本的な使い方は Hugging Face の公式ドキュメン
 - 初回実行時はモデルのダウンロードに時間がかかることがあります
 - CPU 実行では高密度画像の推論に時間がかかることがあります
 - 検出精度は検索語や閾値設定の影響を受けます
+- `ENABLE_SAM=true` にすると SAM モデルの追加ダウンロードと推論が発生し、レスポンスが遅くなります。本番イベント中に不安定な場合は `false` に戻してください
 
 ## 補足
 
 - `torch` の導入に時間がかかることがあります
-- GPU を使いたい場合は、利用する CUDA 環境に合わせて `torch` のインストール方法を調整してください
-- まずは CPU 環境で動作確認し、その後 GPU 対応に切り替える進め方がおすすめです
+- GPU（NVIDIA CUDA）を使う場合は、NVIDIA ドライバを最新化したうえで、対応する CUDA 版 `torch` を入れ直してください（例: `pip install torch==<version>+cu126 --index-url https://download.pytorch.org/whl/cu126`）。`MODEL_DEVICE` の既定値は `cuda` なので、GPU が認識されれば追加設定なしで自動的に使われます
+- Windows で `torch` の CUDA 版インストール時に `WinError 206`（パスが長すぎる）が出た場合は、`mklink /J` でインストール先を短いパスにジャンクションしてから `pip install` すると回避できます（作業後はジャンクションを削除して問題ありません。実体ファイルは元の場所に残ります）
 
 ## 今後の拡張案
 
-- SAM を追加して bbox からマスク表示へ拡張
 - 複数クエリの同時入力
 - 辞書に加えて翻訳や同義語展開を追加
 - bbox 統合ロジックの高度化

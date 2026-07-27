@@ -32,8 +32,11 @@ class DetectionResponse(BaseModel):
     height: int
     candidates: List[DetectionCandidate]
     result_image_base64: str
+    mask_enabled: bool
 
 
 class HealthResponse(BaseModel):
     status: str
     model_id: str
+    sam_enabled: bool
+    sam_model_id: str | None = None
